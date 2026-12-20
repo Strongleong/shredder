@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -13,11 +14,12 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 
+#define LOGCIE_MODULE "main"
 #include <logcie.h>
 
-#define arg_shift(argc, argv) (assert((argc) > 0), (argc)--, *(argv)++)
-
-static const char *logcie_module = "main";
+#define OPTLY_GEN_HELP_FLAG
+#define OPTLY_GEN_VERSION_FLAG
+#include <optly.h>
 
 #define VERSION "v1.0.0"
 
@@ -27,20 +29,6 @@ typedef enum {
   Count_SHRED_MODE,
 } SHRED_MODE;
 
-SHRED_MODE shred_mode_from_string(const char *string) {
-  assert(Count_SHRED_MODE == 2);
-
-  if (strcmp(string, "null") == 0 || strcmp(string, "NULL") == 0) {
-    return SHRED_MODE_NULL;
-  } else if (strcmp(string, "rand") == 0 || strcmp(string, "RAND") == 0
-          || strcmp(string, "rng") == 0 || strcmp(string, "RNG") == 0) {
-    return SHRED_MODE_RAND;
-  }
-
-  LOGCIE_ERROR("Can not recognize shred mode '%s'. Using RNG mode by default", string);
-  return SHRED_MODE_RAND;
-}
-
 static SHRED_MODE shred_mode = SHRED_MODE_RAND;
 
 char get_shred_souce() {
@@ -48,10 +36,10 @@ char get_shred_souce() {
   assert(shred_mode < 2);
 
   switch (shred_mode) {
-    case SHRED_MODE_NULL:  return 0; break;
-    case SHRED_MODE_RAND:  return rand(); break;
-    case Count_SHRED_MODE:
-      LOGCIE_FATAL("Reached unreacheble in `get_shred_souce`");
+    case SHRED_MODE_NULL:  return 0;
+    case SHRED_MODE_RAND:  return rand();
+    default:
+      LOGCIE_FATAL("Unknown shred mode: %d", shred_mode);
       return 0;
   }
 }
@@ -105,12 +93,12 @@ SHRED_FILE_ERROR shred_file(char *filepath) {
     return SHRED_FILE_EMPTY;
   }
 
-  uint32_t file = open(filepath, O_RDWR);
+  int file = open(filepath, O_RDWR);
   if (file < 0) {
     return SHRED_ERROR_CAN_NOT_OPEN;
   }
 
-  LOGCIE_DEBUG("Mapping %d bytes", st.st_size);
+  LOGCIE_DEBUG("Mapping %jd bytes", (intmax_t)st.st_size);
   uint8_t *address = mmap(NULL, st.st_size, PROT_READ|PROT_WRITE, MAP_SHARED, file, 0);
 
   if (address == NULL) {
@@ -127,7 +115,7 @@ SHRED_FILE_ERROR shred_file(char *filepath) {
   LOGCIE_DEBUG("File after:");
   logcie_hexdump(address, st.st_size);
 
-  LOGCIE_DEBUG("Unmpping %d bytes", st.st_size);
+  LOGCIE_DEBUG("Unmapping %jd bytes", (intmax_t)st.st_size);
   if (munmap(address, st.st_size) != 0) {
     return SHRED_ERROR_CAN_NOT_MAP;
   }
@@ -150,7 +138,6 @@ uint32_t shred_folder(const char *path) {
   }
 
   struct dirent *ent;
-  /* size_t path_len = strlen(path); */
   char filepath[PATH_MAX + 1];
 
   while ((ent = readdir(dir)) != NULL) {
@@ -194,92 +181,68 @@ void seed_rng(void) {
   }
 }
 
-void version() {
-  fprintf(stderr, "Shredder "VERSION"\n");
-}
+int main(int argc, char **argv) {
+  // Optly stores the selected value first, followed by the choices in Logcie order.
+  char *levels[] = {
+    "info",
+    "trace", "debug", "verbose", "info", "warn", "error", "fatal",
+    "TRACE", "DEBUG", "VERBOSE", "INFO", "WARN", "ERROR", "FATAL", NULL
+  };
 
-void usage(const char *progname) {
-  fprintf(stderr, "Shredder "VERSION" - fills files with garbage data before deleting them");
-  fprintf(stderr, "\n");
-  fprintf(stderr, "Usage: %s <FLAGS> file/directory path\n", progname);
-  fprintf(stderr, "\n");
-  fprintf(stderr, "Flags:\n");
-  fprintf(stderr, "   -m --mode [SHRED_MODE]      Shredding algorithm (default: rng)\n");
-  fprintf(stderr, "   -l --log-level [LOG_LEVEL]  Min level for logging into stderr (default: info)\n");
-  fprintf(stderr, "   -f --log-file [PATH]        File to write logs to (default: stdout)\n");
-  fprintf(stderr, "   -s --silent                 Disables logging (default: false)\n");
-  fprintf(stderr, "\n");
-  fprintf(stderr, "   -h --help                   Show this text\n");
-  fprintf(stderr, "   -v --version                Show version\n");
-  fprintf(stderr, "\n");
-  fprintf(stderr, "Mods available:\n");
-  fprintf(stderr, "   - null - Fill with zeroes\n");
-  fprintf(stderr, "   - rng  - Fill with random values (default)\n");
-  fprintf(stderr, "Logging levels available:\n");
-  fprintf(stderr, "   trace, debug, verbose, info, warn, error, fatal\n");
-}
+  OptlyCommand command = optly_command(
+    "shredder",
+    .description = "Overwrite files in a directory with random bytes or zeroes",
+    .flags       = optly_flags(
+      optly_flag_enum("mode", .shortname = 'm', .description = "Shredding mode", optly_enum_values("rng", "rng", "rand", "null", "RNG", "RAND", "NULL")),
+      optly_flag_enum("log-level", .shortname = 'l', .description = "Minimum log level", .value.as_enum = levels),
+      optly_flag_string("log-file", .shortname = 'f', .description = "Write logs to a file instead of stdout"),
+      optly_flag_bool("silent", .shortname = 's', .description = "Disable logging")
+    ),
+    .positionals = optly_positionals(
+      optly_positional("path", .description = "Directory to shred", .min = 1, .max = 1)
+    )
+  );
 
-// TODO: Arg parsing
-int32_t main(int argc, char *argv[]) {
-  const char *progname = arg_shift(argc, argv);
-  const char *path = NULL;
-  Logcie_LogLevel log_level = LOGCIE_LEVEL_INFO;
-  const char *log_file_path = NULL; // NULL == stdout
-  bool silent = false;
+  Logcie_Sink *sink    = logcie_get_default_sink();
+  sink->formatter.data = "$L [$M] $m";
+  sink->writer.data    = stderr;
 
-  while (argc > 0) {
-    const char *arg = arg_shift(argc, argv);
-
-    if (arg[0] != '-') {
-      path = arg;
-    } else if (strcmp(arg, "-m") == 0 || strcmp(arg, "--mode") == 0) {
-      if (argc == 0) {
-        fprintf(stderr, "%s:%d:ERROR: Not enough arguments for flag `%s`\n", __FILE__, __LINE__, arg);
-        return 1;
-      }
-      shred_mode = shred_mode_from_string(arg_shift(argc, argv));
-    } else if (strcmp(arg, "-l") == 0 || strcmp(arg, "--log-level") == 0) {
-      if (argc == 0) {
-        fprintf(stderr, "%s:%d:ERROR: Not enough arguments for flag `%s`\n", __FILE__, __LINE__, arg);
-        return 1;
-      }
-      log_level = logcie_level_from_string(arg_shift(argc, argv));
-    } else if (strcmp(arg, "-f") == 0 || strcmp(arg, "--log-file") == 0) {
-      if (argc == 0) {
-        fprintf(stderr, "%s:%d:ERROR: Not enough arguments for flag `%s`\n", __FILE__, __LINE__, arg);
-        return 1;
-      }
-      log_file_path = (arg_shift(argc, argv));
-    } else if (strcmp(arg, "-s") == 0 || strcmp(arg, "--silent") == 0) {
-      silent = true;
-    } else if (strcmp(arg, "-h") == 0 || strcmp(arg, "--help") == 0) {
-      usage(progname);
-      return 0;
-    } else if (strcmp(arg, "-v") == 0 || strcmp(arg, "--version") == 0) {
-      version();
-      return 0;
-    } else {
-      fprintf(stderr, "%s:%d:ERROR: Unknown flag '%s'\n", __FILE__, __LINE__, arg);
-      return 1;
-    }
-  }
-
-  if (path == NULL) {
-    fprintf(stderr, "ERROR: No path to shred was specified\n");
-    usage(progname);
+  if (argc - 1 > OPTLY_MAX_POSITIONALS) {
+    LOGCIE_ERROR("Too many arguments");
     return 1;
   }
 
-  Logcie_Sink stdout_sink = {0};
+  optly_parse_args(argc, argv, &command, VERSION);
 
-  if (!silent) {
-    stdout_sink.sink = log_file_path == NULL ? stdout : fopen(log_file_path, "w");
-    stdout_sink.min_level = log_level;
-    stdout_sink.formatter = logcie_printf_formatter;
-    stdout_sink.color = true;
-    stdout_sink.fmt = "$L [$M] $m";
+  const char *path     = optly_get_positional(&command, "path")->values[0];
+  const char *mode     = optly_flag_value_enum(&command, "mode");
+  const char *log_path = optly_flag_value_string(&command, "log-file");
+  FILE       *log_file = NULL;
 
-    logcie_add_sink(stdout_sink);
+  if (strcasecmp(mode, "null") == 0) {
+    shred_mode = SHRED_MODE_NULL;
+  }
+
+  if (optly_flag_value_bool(&command, "silent")) {
+    logcie_remove_all_sinks();
+  } else {
+    if (log_path != NULL) {
+      log_file = fopen(log_path, "w");
+
+      if (log_file == NULL) {
+        LOGCIE_ERROR("Could not open log file %s: %s", log_path, strerror(errno));
+        return 1;
+      }
+    }
+
+    for (size_t i = 0; i < Count_LOGCIE_LEVEL; i++) {
+      if (strcasecmp(levels[0], levels[i + 1]) == 0) {
+        sink->filter = logcie_filter_level_min(i);
+        break;
+      }
+    }
+
+    sink->writer.data = log_file ? log_file : stdout;
   }
 
   LOGCIE_TRACE("main()");
@@ -296,9 +259,8 @@ int32_t main(int argc, char *argv[]) {
     LOGCIE_INFO("All done!");
   }
 
-  if (!silent && stdout_sink.sink != stdout) {
-    // Ignoring potential erro beacause program is about to stop anyway
-    fclose(stdout_sink.sink);
+  if (log_file != NULL) {
+    fclose(log_file);
   }
 
   return exit_code;
