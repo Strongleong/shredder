@@ -117,7 +117,7 @@
 #define BUILD_DEFAULT_OUTDIR         "out"
 #define BUILD_DEFAULT_TSPEC_RUNNER   "strum"
 #define BUILD_STRUM_VERSION          "v1.4.0"
-#define BUILD_GCC_CLANG_C_STANDARD   "c99"
+#define BUILD_GCC_CLANG_C_STANDARD   "gnu99"
 #define BUILD_GCC_CLANG_CPP_STANDARD "c++11"
 #define BUILD_CHANGELOG              "CHANGELOG.md"
 #define BUILD_COMPILE_COMMANDS       "compile_commands.json"
@@ -3945,7 +3945,7 @@ int main(int argc, char **argv) {
                       "  git push origin master --tags"
       ),
       optly_command("clean", "Remove the build output (--outdir) and compile_commands.json"),
-      optly_command("coffee", "Brew some coffee"),
+      optly_command("coffee", "Brew some coffee")
     ),
     .usage_post =
       "Exit codes:\n"
