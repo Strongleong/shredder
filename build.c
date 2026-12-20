@@ -3898,6 +3898,7 @@ int main(int argc, char **argv) {
     "build",
     .description = "Build project targets",
     .flags       = optly_flags(
+      optly_flag_bool("setup", .shortname = 't', .description = "Reset data/ from testdata/"),
       optly_flag_bool("debug", .shortname = 'd', .description = "Compile with debug flags"),
       optly_flag_enum("log-level", .shortname = 'l', .description = "Minimum log level", optly_enum_values("info", "trace", "debug", "verbose", "info", "warn", "error", "fatal")),
       optly_flag_bool("verbose", .shortname = 'v', .description = "Shorthand for --log-level verbose"),
@@ -4001,6 +4002,22 @@ int main(int argc, char **argv) {
 
     LOG_FATAL("Unhandled command: %s", subcommand->name);
     return BUILD_EXIT_FAILED;
+  }
+
+  if (optly_flag_value_bool(&command, "setup")) {
+    if (!is_fs("testdata", FS_DIR) || is_symlink("testdata") || is_symlink("data")) {
+      LOG_ERROR("Expected testdata/ and data/ to be real directories");
+      return BUILD_EXIT_FAILED;
+    }
+
+    if (!options.dry_run && is_fs("data", FS_DIR) && !remove_tree("data")) {
+      return BUILD_EXIT_FAILED;
+    }
+
+    char *args[] = {"cp", "-R", "testdata", "data", NULL};
+    if (run_command(args, options.dry_run) != 0) {
+      return BUILD_EXIT_FAILED;
+    }
   }
 
   if (!build_begin(&options)) {
