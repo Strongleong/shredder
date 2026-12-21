@@ -263,3 +263,12 @@ int main(int argc, char **argv) {
 
   return exit_code;
 }
+
+// TODO: stat() follows symlinks, potentially affecting files outside the target directory
+// TODO: logcie_hexdump() logs original file contents at debug level
+// TODO: uint32_t loop counter overflows on files ≥4 GiB
+// TODO: mmap() failure checked against NULL instead of MAP_FAILED
+// TODO: No explicit synchronization to confirm writes reached storage
+// TODO: Errors during recursion can still produce successful exit codes
+// TODO: Passing an individual file fails because main() always calls shred_folder()
+// TODO: strcpy() and strcat() without bounds checking
