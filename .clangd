@@ -1,0 +1,4 @@
+If:
+  PathMatch: .*\.[ch]
+CompileFlags:
+  Add: [-I., -std=c99]
