@@ -1,6 +1,6 @@
 #include <assert.h>
-#include <errno.h>
 #include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -9,6 +9,8 @@
 #include <strings.h>
 #include <time.h>
 #include <unistd.h>
+
+// ---
 
 #include <linux/limits.h>
 #include <sys/mman.h>
@@ -36,8 +38,8 @@ char get_shred_souce() {
   assert(shred_mode < 2);
 
   switch (shred_mode) {
-    case SHRED_MODE_NULL:  return 0;
-    case SHRED_MODE_RAND:  return rand();
+    case SHRED_MODE_NULL: return 0;
+    case SHRED_MODE_RAND: return rand();
     default:
       LOGCIE_FATAL("Unknown shred mode: %d", shred_mode);
       return 0;
@@ -47,8 +49,8 @@ char get_shred_souce() {
 typedef enum {
   SHRED_OK = 0,
   SHRED_FILE_EMPTY,
-  SHRED_ERROR_CAN_NOT_CHECK, // Could not check file statistics
-  SHRED_ERROR_CAN_NOT_OPEN,  // Could not open file to shred
+  SHRED_ERROR_CAN_NOT_CHECK,  // Could not check file statistics
+  SHRED_ERROR_CAN_NOT_OPEN,   // Could not open file to shred
   SHRED_ERROR_CAN_NOT_CLOSE,
   SHRED_ERROR_CAN_NOT_MAP,
   SHRED_ERROR_CAN_NOT_UNMAP,
@@ -57,7 +59,7 @@ typedef enum {
 
 static void logcie_hexdump(uint8_t *memory, uint32_t size) {
   LOGCIE_TRACE("logcie_hexdump");
-  char buf[50];
+  char  buf[50];
   char *cur = buf;
 
   for (uint32_t i = 0; i < size; i += 2) {
@@ -65,7 +67,7 @@ static void logcie_hexdump(uint8_t *memory, uint32_t size) {
       cur += sprintf(cur, "%07x ", i);
     }
 
-    cur += sprintf(cur, "%02X%02X ", memory[i], memory[i+1]);
+    cur += sprintf(cur, "%02X%02X ", memory[i], memory[i + 1]);
 
     if (i % 16 == 14) {
       LOGCIE_DEBUG("%s", buf);
@@ -99,7 +101,7 @@ SHRED_FILE_ERROR shred_file(char *filepath) {
   }
 
   LOGCIE_DEBUG("Mapping %jd bytes", (intmax_t)st.st_size);
-  uint8_t *address = mmap(NULL, st.st_size, PROT_READ|PROT_WRITE, MAP_SHARED, file, 0);
+  uint8_t *address = mmap(NULL, st.st_size, PROT_READ | PROT_WRITE, MAP_SHARED, file, 0);
 
   if (address == NULL) {
     return SHRED_ERROR_CAN_NOT_MAP;
@@ -138,7 +140,7 @@ uint32_t shred_folder(const char *path) {
   }
 
   struct dirent *ent;
-  char filepath[PATH_MAX + 1];
+  char           filepath[PATH_MAX + 1];
 
   while ((ent = readdir(dir)) != NULL) {
     if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) {
@@ -160,7 +162,7 @@ uint32_t shred_folder(const char *path) {
       case SHRED_ERROR_CAN_NOT_CLOSE: LOGCIE_FATAL("Could not close file %s: %s", filepath, strerror(errno)); break;
       case SHRED_ERROR_CAN_NOT_MAP:   LOGCIE_FATAL("Could not map memory: %s", strerror(errno)); return 1;
       case SHRED_ERROR_CAN_NOT_UNMAP: LOGCIE_FATAL("Could not unmap memory: %s", strerror(errno)); return 1;
-      case Count_SHRED_FILE_ERROR:    break; // skipping
+      case Count_SHRED_FILE_ERROR:    break;  // skipping
     }
   }
 
@@ -183,11 +185,7 @@ void seed_rng(void) {
 
 int main(int argc, char **argv) {
   // Optly stores the selected value first, followed by the choices in Logcie order.
-  char *levels[] = {
-    "info",
-    "trace", "debug", "verbose", "info", "warn", "error", "fatal",
-    "TRACE", "DEBUG", "VERBOSE", "INFO", "WARN", "ERROR", "FATAL", NULL
-  };
+  char *levels[] = {"info", "trace", "debug", "verbose", "info", "warn", "error", "fatal", NULL};
 
   OptlyCommand command = optly_command(
     "shredder",
@@ -246,7 +244,7 @@ int main(int argc, char **argv) {
   }
 
   LOGCIE_TRACE("main()");
-  LOGCIE_INFO("Shredder."VERSION);
+  LOGCIE_INFO("Shredder." VERSION);
 
   if (shred_mode == SHRED_MODE_RAND) {
     seed_rng();
