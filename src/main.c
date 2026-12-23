@@ -140,10 +140,15 @@ uint32_t shred_folder(const char *path) {
   }
 
   struct dirent *ent;
-  char           filepath[PATH_MAX + 1];
+
+  char filepath[PATH_MAX + 1];
 
   while ((ent = readdir(dir)) != NULL) {
-    if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) {
+    if (
+      strcmp(ent->d_name, ".") == 0 ||
+      strcmp(ent->d_name, "..") == 0 ||
+      ent->d_type == DT_LNK
+    ) {
       continue;
     }
 
@@ -152,8 +157,8 @@ uint32_t shred_folder(const char *path) {
     strcat(filepath, ent->d_name);
 
     LOGCIE_INFO("Shredding %s", filepath);
-
     assert(Count_SHRED_FILE_ERROR == 7);
+
     switch (shred_file(filepath)) {
       case SHRED_OK:                  LOGCIE_VERBOSE("%s is done", filepath); break;
       case SHRED_FILE_EMPTY:          LOGCIE_INFO("%s is empty, skipping...", filepath); break;
